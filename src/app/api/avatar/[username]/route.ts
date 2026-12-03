@@ -24,7 +24,7 @@ export async function GET(
   // keep fallback SVGs on a shorter cache so retries can pick up real photos later.
   const cacheControl =
     result.source === "fallback"
-      ? "public, max-age=300, s-maxage=3600, stale-while-revalidate=3600"
+      ? "no-store"
       : "public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000";
 
   return new NextResponse(new Uint8Array(result.buffer), {
