@@ -355,7 +355,7 @@ export async function fetchLiveInstagramAvatar(
       });
       return null;
     }
-
+    const contentType = imgRes.headers.get("content-type")?.split(";")[0]?.trim() || "";
     if (!contentType.startsWith("image/")) {
       console.warn("[Instagram Avatar] Invalid image content type:", {
         username,
@@ -364,11 +364,12 @@ export async function fetchLiveInstagramAvatar(
       return null;
     }
 
-    const contentType = imgRes.headers.get("content-type")?.split(";")[0]?.trim() || "";
-    if (!contentType.startsWith("image/")) return null;
-
     const arrayBuffer = await imgRes.arrayBuffer();
     if (arrayBuffer.byteLength === 0 || arrayBuffer.byteLength > MAX_AVATAR_BYTES) {
+      console.warn("[Instagram Avatar] Empty arrayBuffer for imgRes:", {
+        username,
+        arrayBuffer,
+      });
       return null;
     }
 
