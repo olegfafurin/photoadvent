@@ -188,18 +188,21 @@ async function writeDiskCache(
   }
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal, cache: "no-store" });
-  } finally {
-    clearTimeout(timer);
-  }
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit
+): Promise<Response> {
+  return fetch(url, {
+    ...init,
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    cache: "no-store",
+  });
 }
 
-async function resolveInstagramImageUrl(username: string): Promise<string | null> {
-  // Strategy 1: Public web profile API endpoint
+async function resolveInstagramImageUrl(
+  username: string
+): Promise<string | null> {
+  // Strategy 1: Instagram web profile API
   try {
     const apiRes = await fetchWithTimeout(
       `https://www.instagram.com/api/v1/users/web_profile_info/?username=${encodeURIComponent(username)}`,
@@ -213,21 +216,56 @@ async function resolveInstagramImageUrl(username: string): Promise<string | null
         },
       }
     );
+
+    console.log("[Instagram Avatar] API response:", {
+      username,
+      status: apiRes.status,
+      contentType: apiRes.headers.get("content-type"),
+      finalUrl: apiRes.url,
+    });
+
+    const body = await apiRes.text();
+
     if (apiRes.ok) {
-      const payload = (await apiRes.json()) as {
-        data?: { user?: { profile_pic_url_hd?: string; profile_pic_url?: string } };
-      };
-      const picUrl =
-        payload?.data?.user?.profile_pic_url_hd || payload?.data?.user?.profile_pic_url;
-      if (picUrl && isAllowedInstagramImageHost(picUrl)) {
-        return picUrl;
+      try {
+        const payload = JSON.parse(body);
+
+        const picUrl =
+          payload?.data?.user?.profile_pic_url_hd ||
+          payload?.data?.user?.profile_pic_url;
+
+        if (picUrl && isAllowedInstagramImageHost(picUrl)) {
+          console.log("[Instagram Avatar] API image URL found:", username);
+          return picUrl;
+        }
+
+        console.warn("[Instagram Avatar] API returned no usable image:", {
+          username,
+          hasData: !!payload?.data,
+          hasUser: !!payload?.data?.user,
+          hasProfilePic: !!picUrl,
+        });
+      } catch {
+        console.warn("[Instagram Avatar] API returned invalid JSON:", {
+          username,
+          bodyPreview: body.slice(0, 300),
+        });
       }
+    } else {
+      console.warn("[Instagram Avatar] API request failed:", {
+        username,
+        status: apiRes.status,
+        bodyPreview: body.slice(0, 300),
+      });
     }
-  } catch {
-    // Fall through to HTML scraping
+  } catch (error) {
+    console.error("[Instagram Avatar] API request exception:", {
+      username,
+      error: String(error),
+    });
   }
 
-  // Strategy 2: Profile page HTML og:image / embedded JSON
+  // Strategy 2: Instagram profile HTML
   try {
     const pageRes = await fetchWithTimeout(
       `https://www.instagram.com/${encodeURIComponent(username)}/`,
@@ -240,14 +278,41 @@ async function resolveInstagramImageUrl(username: string): Promise<string | null
         },
       }
     );
+
+    const html = await pageRes.text();
+
+    console.log("[Instagram Avatar] HTML response:", {
+      username,
+      status: pageRes.status,
+      contentType: pageRes.headers.get("content-type"),
+      htmlLength: html.length,
+      containsLogin: html.includes("login"),
+      containsChallenge: html.includes("challenge"),
+    });
+
     if (pageRes.ok) {
-      const html = await pageRes.text();
       const extracted = extractInstagramAvatarUrlFromHtml(html);
-      if (extracted) return extracted;
+
+      if (extracted) {
+        console.log("[Instagram Avatar] HTML image URL found:", username);
+        return extracted;
+      }
+
+      console.warn("[Instagram Avatar] HTML parsing found no image:", {
+        username,
+        hasOgImage: html.includes("og:image"),
+        hasProfilePicHd: html.includes("profile_pic_url_hd"),
+        hasProfilePic: html.includes("profile_pic_url"),
+      });
     }
-  } catch {
-    // Fall through to fallback avatar
+  } catch (error) {
+    console.error("[Instagram Avatar] HTML request exception:", {
+      username,
+      error: String(error),
+    });
   }
+
+  console.error("[Instagram Avatar] All retrieval strategies failed:", username);
 
   return null;
 }
@@ -256,8 +321,17 @@ export async function fetchLiveInstagramAvatar(
   username: string
 ): Promise<{ buffer: Buffer; contentType: string } | null> {
   const imageUrl = await resolveInstagramImageUrl(username);
-  if (!imageUrl) return null;
 
+    if (!imageUrl) {
+      console.warn("[Instagram Avatar] No image URL resolved:", username);
+      return null;
+    }
+
+    console.log("[Instagram Avatar] Downloading image:", {
+      username,
+      host: new URL(imageUrl).hostname,
+    });
+    
   try {
     const imgRes = await fetchWithTimeout(imageUrl, {
       headers: {
@@ -266,7 +340,29 @@ export async function fetchLiveInstagramAvatar(
         Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
       },
     });
-    if (!imgRes.ok) return null;
+
+    console.log("[Instagram Avatar] Image download response:", {
+      username,
+      status: imgRes.status,
+      contentType: imgRes.headers.get("content-type"),
+      contentLength: imgRes.headers.get("content-length"),
+    });
+
+    if (!imgRes.ok) {
+      console.warn("[Instagram Avatar] Image download failed:", {
+        username,
+        status: imgRes.status,
+      });
+      return null;
+    }
+
+    if (!contentType.startsWith("image/")) {
+      console.warn("[Instagram Avatar] Invalid image content type:", {
+        username,
+        contentType,
+      });
+      return null;
+    }
 
     const contentType = imgRes.headers.get("content-type")?.split(";")[0]?.trim() || "";
     if (!contentType.startsWith("image/")) return null;
