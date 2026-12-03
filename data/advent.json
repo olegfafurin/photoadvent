@@ -29,7 +29,7 @@
       "day": 2,
       "date": "2026-12-02",
       "photo": "/photos/day-02.jpg",
-      "country": null,
+      "country": "Italy",
       "winners": [
         "peremudr",
         "tina_eihwaz",
@@ -51,6 +51,13 @@
         "natashalaz",
         "mike_seliugin"
       ]
+    },
+    {
+      "day": 3,
+      "date": "2026-12-03",
+      "photo": "/photos/day-03.jpg",
+      "country": null,
+      "winners": []
     }
   ]
 }

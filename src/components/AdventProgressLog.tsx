@@ -53,7 +53,7 @@ function CompletedDayCard({
 
       {winners.length > 0 ? (
         <div className="mt-3 border-t border-white/60 pt-2.5">
-          <ExpandableSolvers winners={winners} />
+          <CurrentDaySolvers winners={winners} />
         </div>
       ) : (
         <div className="mt-3 border-t border-white/60 pt-2.5">
