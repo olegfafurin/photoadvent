@@ -1,0 +1,143 @@
+@import "tailwindcss";
+
+:root {
+  --snow-bg: #fffdf9;
+  --pine-ink: #172521;
+
+  /* Background veil over /bg.jpg (lower alpha = stronger background pattern) */
+  --bg-veil-rgb: 255, 253, 249;
+  --bg-veil-alpha: 0.42;
+
+  /* Cyclic background tile width (use "auto" for native image pixel size) */
+  --bg-pattern-size: 360px;
+
+  /* Glass section white-balance & translucency controls:
+     Warm ivory:   255, 250, 244
+     Neutral pure: 255, 255, 255
+     Cool frost:   244, 249, 255 */
+  --glass-tint-rgb: 255, 252, 247;
+  --glass-alpha: 0.56;
+  --glass-subcard-alpha: 0.52;
+  --glass-border-rgb: 255, 255, 255;
+  --glass-border-alpha: 0.68;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--snow-bg);
+  color: var(--pine-ink);
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-ambidexter {
+  font-family: var(--font-ambidexter), ui-serif, Georgia, serif;
+}
+
+.glass-section {
+  background-color: rgba(var(--glass-tint-rgb), var(--glass-alpha));
+  border: 1px solid rgba(var(--glass-border-rgb), var(--glass-border-alpha));
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
+  box-shadow: 0 8px 32px rgba(15, 23, 42, 0.07);
+}
+
+.glass-subcard {
+  background-color: rgba(var(--glass-tint-rgb), var(--glass-subcard-alpha));
+  backdrop-filter: blur(8px) saturate(120%);
+  -webkit-backdrop-filter: blur(8px) saturate(120%);
+}
+
+@keyframes snowfall-fall {
+  0% {
+    transform: translate3d(0, -10px, 0);
+  }
+  50% {
+    transform: translate3d(var(--snow-drift, 16px), 52vh, 0);
+  }
+  100% {
+    transform: translate3d(0, 106vh, 0);
+  }
+}
+
+.snowflake-piece {
+  animation-name: snowfall-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.intro-title {
+  transform-origin: center center;
+  transform: translate3d(0, calc(50dvh - 50% - 24px), 0) scale(1.5);
+  transition: transform 850ms cubic-bezier(0.65, 0, 0.35, 1);
+  will-change: transform;
+}
+
+@media (min-width: 640px) {
+  .intro-title {
+    transform: translate3d(0, calc(50dvh - 50% - 40px), 0) scale(1.5);
+  }
+}
+
+.intro-title--settled {
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.intro-bg-veil {
+  opacity: 1;
+  transition: opacity 850ms cubic-bezier(0.65, 0, 0.35, 1);
+  will-change: opacity;
+}
+
+.intro-bg-veil--settled {
+  opacity: 0;
+}
+
+@keyframes gentle-float {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(6deg);
+  }
+}
+
+.festive-float {
+  animation: gentle-float 6s ease-in-out infinite;
+}
+
+.festive-float-slow {
+  animation: gentle-float 8.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .festive-float,
+  .festive-float-slow,
+  .snowflake-piece {
+    animation: none;
+  }
+
+  .intro-title {
+    transform: translate3d(0, 0, 0) scale(1);
+    transition: none;
+  }
+
+  .intro-bg-veil {
+    opacity: 0;
+    transition: none;
+  }
+}

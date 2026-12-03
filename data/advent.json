@@ -1,0 +1,54 @@
+{
+  "title": "Photoadvent",
+  "subtitle": "",
+  "seasonLabel": "Advent 2026",
+  "hostHandle": "1ive1ongandprosper",
+  "totalDays": 24,
+  "players": {
+
+  },
+  "days": [
+    {
+      "day": 1,
+      "date": "2026-12-01",
+      "photo": "/photos/day-01.jpg",
+      "country": "Liechtenstein",
+      "winners": [
+        "polinashabanan",
+        "daria_i",
+        "warpten497",
+        "sdumpis239",
+        "kukuzaka",
+        "mike_seliugin",
+        "janekorelskaya",
+        "gsdkx",
+        "starorpheus"
+      ]
+    },
+    {
+      "day": 2,
+      "date": "2026-12-02",
+      "photo": "/photos/day-02.jpg",
+      "country": null,
+      "winners": [
+        "peremudr",
+        "tina_eihwaz",
+        "daria_i",
+        "nikita_ustimenko_",
+        "nick_lapitsky",
+        "so8oleva",
+        "polinashabanan",
+        "janekorelskaya",
+        "mike_seliugin",
+        "oxana_martevaia",
+        "lenka_ferr",
+        "starorpheus",
+        "kukuzaka",
+        "umvo",
+        "egor.zhdan",
+        "sdumpis239",
+        "gskdx",
+        "natashalaz"      ]
+    }
+  ]
+}
