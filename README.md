@@ -1,6 +1,6 @@
-# 🎄 Advent Travel Photo Quiz
+# 🎄 Photoadvent
 
-A mobile-first, light-themed festive leaderboard and daily Advent progress log built with Next.js for Vercel. Update your daily quiz results with a simple Git commit and push.
+A private mobile-first, light-themed festive leaderboard and daily Advent progress log built with Next.js for Vercel. Update your daily quiz results with Git.
 
 ## Features
 
@@ -56,3 +56,17 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 1. Push this repository to GitHub/GitLab/Bitbucket.
 2. Import the repository in [Vercel](https://vercel.com/new) (Next.js preset is auto-detected; no environment variables required).
 3. Every `git push` updates the live leaderboard automatically.
+
+
+## Copyright and licensing
+
+All rights reserved.
+
+The source code and original project materials are proprietary.
+Personal photographs and other media assets remain the exclusive
+property of their respective copyright holders.
+
+No license is granted to reproduce, redistribute, modify, or
+otherwise use these materials without prior written permission.
+
+Third-party dependencies remain subject to their respective licenses.
