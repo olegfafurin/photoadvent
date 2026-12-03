@@ -57,7 +57,9 @@
       "date": "2026-12-03",
       "photo": "/photos/day-03.jpg",
       "country": null,
-      "winners": []
+      "winners": [
+        "polinashabanan"
+      ]
     }
   ]
 }
