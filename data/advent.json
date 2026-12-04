@@ -50,7 +50,7 @@
         "egor.zhdan",
         "sdumpis239",
         "gsdkx",
-        "natashalaz",
+        "natashlaz",
         "mike_seliugin",
         "sfogmoon"
       ]
@@ -59,7 +59,7 @@
       "day": 3,
       "date": "2026-12-03",
       "photo": "/photos/day-03.jpg",
-      "country": null,
+      "country": "Israel",
       "winners": [
         "polinashabanan",
         "kukuzaka",
@@ -71,6 +71,13 @@
         "efi.ann",
         "sfogmoon"
       ]
+    },
+    {
+      "day": 4,
+      "date": "2026-12-04",
+      "photo": "/photos/day-04.jpg",
+      "country": null,
+      "winners": []
     }
   ]
 }
