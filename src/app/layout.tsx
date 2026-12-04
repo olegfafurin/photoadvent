@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { Analytics } from "@vercel/analytics/next";
 
 const ambidexter = localFont({
   src: "../../fonts/Ambidexter_Regular.otf",
@@ -28,6 +29,7 @@ export default function RootLayout({
     <html lang="en" className={ambidexter.variable}>
       <body className="min-h-screen bg-[#FFFDF9] text-slate-900 selection:bg-amber-200/70">
         {children}
+        <Analytics />
       </body>
     </html>
   );
