@@ -1,4 +1,4 @@
-import { get, put } from "@vercel/blob";
+import { get, put, head } from "@vercel/blob";
 import {
   AdventQuizSchema,
   type ValidatedAdventData,
@@ -42,9 +42,12 @@ export async function readAdvent(): Promise<{
     throw new MutationError("Advent data not found", 404);
   }
 
+  const metadata = await head(BLOB_PATH);
+
   console.info("[Advent read]", {
     pathname: result.blob.pathname,
     etag: result.blob.etag,
+    headEtag: metadata.etag,
     storeId: process.env.BLOB_STORE_ID,
     environment: process.env.VERCEL_ENV,
   });
@@ -61,7 +64,7 @@ export async function readAdvent(): Promise<{
 
   return {
     data: validateData(parsed),
-    etag: result.blob.etag,
+    etag: metadata.etag,
   };
 }
 
