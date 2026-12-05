@@ -31,5 +31,8 @@ yarn-error.log*
 next-env.d.ts
 .test-dist/
 
+.env.local
+
 countries.txt
 choose.py
+.env*
