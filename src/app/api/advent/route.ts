@@ -1,4 +1,3 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { get } from "@vercel/blob";
 import { AdventQuizSchema } from "@/lib/advent-validation";

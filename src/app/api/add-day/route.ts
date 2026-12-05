@@ -1,4 +1,3 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { handleMutation } from "@/lib/api-utils";
 import { MutationError } from "@/lib/advent-storage";
