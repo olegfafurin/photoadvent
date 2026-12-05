@@ -42,6 +42,13 @@ export async function readAdvent(): Promise<{
     throw new MutationError("Advent data not found", 404);
   }
 
+  console.info("[Advent read]", {
+    pathname: result.blob.pathname,
+    etag: result.blob.etag,
+    storeId: process.env.BLOB_STORE_ID,
+    environment: process.env.VERCEL_ENV,
+  });
+
   const raw = await new Response(result.stream).text();
 
   let parsed: unknown;
@@ -63,6 +70,13 @@ export async function writeAdvent(
   etag: string
 ): Promise<void> {
   const validated = validateData(data);
+
+    console.info("[Advent write]", {
+      pathname: "advent.json",
+      etag,
+      storeId: process.env.BLOB_STORE_ID,
+      environment: process.env.VERCEL_ENV,
+    });
 
   try {
     await put(
