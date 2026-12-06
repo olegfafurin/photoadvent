@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { get } from "@vercel/blob";
 
 import { authorize } from "@/lib/api-utils";
-import { writeAdvent, MutationError } from "@/lib/advent-storage";
+import {
+  readAdvent,
+  writeAdvent,
+  MutationError,
+} from "@/lib/advent-storage";
 import { AdventQuizSchema } from "@/lib/advent-validation";
 
 export const runtime = "nodejs";
@@ -31,19 +34,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const current = await get("advent.json", {
-      access: "private",
-      useCache: false,
-    });
-
-    if (!current || current.statusCode !== 200) {
-      return NextResponse.json(
-        { success: false, error: "Current Blob not found" },
-        { status: 404 }
-      );
-    }
-
-    const etag = current.blob.etag;
+    // readAdvent retrieves the current document and its HEAD ETag.
+    const { etag } = await readAdvent();
 
     await writeAdvent(validation.data, etag);
 

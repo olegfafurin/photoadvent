@@ -12,6 +12,7 @@ export class MutationError extends Error {
     public statusCode: number
   ) {
     super(message);
+    this.name = "MutationError";
   }
 }
 
@@ -21,7 +22,7 @@ function validateData(data: unknown): ValidatedAdventData {
   if (!result.success) {
     throw new MutationError(
       "Invalid Advent data: " +
-      result.error.issues.map(i => i.message).join("; "),
+        result.error.issues.map((i) => i.message).join("; "),
       422
     );
   }
@@ -42,15 +43,12 @@ export async function readAdvent(): Promise<{
     throw new MutationError("Advent data not found", 404);
   }
 
+  // HEAD provides the ETag required for conditional writes.
   const metadata = await head(BLOB_PATH);
 
-  console.info("[Advent read]", {
-    pathname: result.blob.pathname,
-    etag: result.blob.etag,
-    headEtag: metadata.etag,
-    storeId: process.env.BLOB_STORE_ID,
-    environment: process.env.VERCEL_ENV,
-  });
+  if (!metadata) {
+    throw new MutationError("Advent metadata not found", 404);
+  }
 
   const raw = await new Response(result.stream).text();
 
@@ -74,13 +72,6 @@ export async function writeAdvent(
 ): Promise<void> {
   const validated = validateData(data);
 
-    console.info("[Advent write]", {
-      pathname: "advent.json",
-      etag,
-      storeId: process.env.BLOB_STORE_ID,
-      environment: process.env.VERCEL_ENV,
-    });
-
   try {
     await put(
       BLOB_PATH,
@@ -93,7 +84,6 @@ export async function writeAdvent(
       }
     );
   } catch (error) {
-    // Another request updated the Blob after we read it.
     if (
       error instanceof Error &&
       error.name === "BlobPreconditionFailedError"
@@ -109,19 +99,14 @@ export async function writeAdvent(
 }
 
 export async function mutateAdvent(
-  mutation: (
-    data: ValidatedAdventData
-  ) => void
+  mutation: (data: ValidatedAdventData) => void
 ): Promise<ValidatedAdventData> {
   const { data, etag } = await readAdvent();
 
-  // Work on a copy so a failed mutation doesn't affect
-  // the original in-memory document.
   const updated = structuredClone(data);
 
   mutation(updated);
 
-  // Validate the complete result before writing.
   const validated = validateData(updated);
 
   await writeAdvent(validated, etag);
