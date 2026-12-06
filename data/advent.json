@@ -96,7 +96,7 @@
       "day": 5,
       "date": "2026-12-05",
       "photo": "/photos/day-05.jpg",
-      "country": null,
+      "country": "Finland",
       "winners": [
         "umvo",
         "warpten497",
@@ -112,6 +112,13 @@
         "efi.ann",
         "tiloaria"
       ]
+    },
+    {
+      "day": 6,
+      "date": "2026-12-06",
+      "photo": "/photos/day-06.jpg",
+      "country": null,
+      "winners": []
     }
   ]
 }
