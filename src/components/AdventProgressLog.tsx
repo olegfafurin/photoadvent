@@ -181,7 +181,7 @@ export function AdventProgressLog({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-3xl overflow-hidden rounded-2xl bg-white/95 shadow-2xl backdrop-blur-md sm:w-auto sm:min-w-[320px]"
+            className="relative w-fit max-w-full overflow-hidden rounded-2xl bg-white/95 shadow-2xl backdrop-blur-md"
           >
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
               <div className="flex items-center gap-2">
@@ -208,12 +208,12 @@ export function AdventProgressLog({
               type="button"
               onClick={() => setLightboxDay(null)}
               aria-label="Close expanded photo"
-              className="block w-full cursor-zoom-out bg-slate-900"
+              className="block w-fit max-w-full cursor-zoom-out bg-slate-900"
             >
               <img
                 src={lightboxDay.photo}
                 alt={`Day ${lightboxDay.day} photo`}
-                className="mx-auto block h-auto max-h-[82vh] w-full object-contain sm:w-auto sm:max-w-[90vw]"
+                className="mx-auto block h-auto w-auto max-h-[82dvh] max-w-[calc(100vw-1.5rem)] object-contain sm:max-w-[calc(100vw-3rem)]"
               />
             </button>
           </div>
