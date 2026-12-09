@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Send, X, ZoomIn } from "lucide-react";
 import type { AdventDay } from "@/lib/advent";
-import { CurrentDaySolvers, ExpandableSolvers } from "./UserChipList";
+import { DaySolvers } from "./UserChipList";
 
 interface AdventProgressLogProps {
   currentDay: AdventDay | null;
@@ -51,15 +51,9 @@ function CompletedDayCard({
         </div>
       </div>
 
-      {winners.length > 0 ? (
-        <div className="mt-3 border-t border-white/60 pt-2.5">
-          <CurrentDaySolvers winners={winners} />
-        </div>
-      ) : (
-        <div className="mt-3 border-t border-white/60 pt-2.5">
-          <p className="text-xs font-medium text-slate-500">Unsolved</p>
-        </div>
-      )}
+      <div className="mt-3 border-t border-white/60 pt-2.5">
+        <DaySolvers winners={winners} />
+      </div>
     </article>
   );
 }
@@ -136,11 +130,9 @@ export function AdventProgressLog({
             </div>
           )}
 
-          {currentSolvers.length > 0 && (
-            <div className="mt-4 border-t border-white/60 pt-3">
-              <CurrentDaySolvers winners={currentSolvers} />
-            </div>
-          )}
+          <div className="mt-4 border-t border-white/60 pt-3">
+            <DaySolvers winners={currentSolvers} />
+          </div>
         </div>
       )}
 

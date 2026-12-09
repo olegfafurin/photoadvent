@@ -3,7 +3,7 @@ import test from "node:test";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { computeLeaderboard, partitionAdventDays } = require("../.test-dist/lib/advent.js");
+const { computeLeaderboard, getOrderedSolvers, partitionAdventDays } = require("../.test-dist/lib/advent.js");
 const {
   buildFallbackAvatarSvg,
   extractInstagramAvatarUrlFromHtml,
@@ -58,6 +58,10 @@ test("computeLeaderboard groups ties into Gold, Silver, Bronze rows and deduplic
     board.medals[0].players.map((p) => p.handle),
     ["anna", "marco"]
   );
+  assert.deepEqual(
+    board.medals[0].players.map((p) => p.firstSolveCount),
+    [3, 0]
+  );
 
   assert.equal(board.medals[1].medal, "silver");
   assert.equal(board.medals[1].score, 2);
@@ -65,11 +69,23 @@ test("computeLeaderboard groups ties into Gold, Silver, Bronze rows and deduplic
     board.medals[1].players.map((p) => p.handle),
     ["elena", "zoe"]
   );
+  assert.deepEqual(
+    board.medals[1].players.map((p) => p.firstSolveCount),
+    [0, 1]
+  );
 
   assert.equal(board.medals[2].medal, "bronze");
   assert.equal(board.medals[2].score, null);
   assert.deepEqual(board.medals[2].players, []);
   assert.equal(board.otherTiers.length, 0);
+});
+
+test("getOrderedSolvers normalizes, deduplicates, and marks only the first solver", () => {
+  assert.deepEqual(getOrderedSolvers([" @Anna ", "anna", "Marco", ""]), [
+    { handle: "anna", isFirstSolver: true },
+    { handle: "marco", isFirstSolver: false },
+  ]);
+  assert.deepEqual(getOrderedSolvers([]), []);
 });
 
 test("partitionAdventDays separates open current day and reverse-chronological history", () => {

@@ -32,6 +32,7 @@ export interface RankedPlayer {
   displayName?: string;
   score: number;
   correctDays: number[];
+  firstSolveCount: number;
 }
 
 export type MedalTier = "gold" | "silver" | "bronze";
@@ -55,6 +56,26 @@ export interface LeaderboardSummary {
   totalPlayers: number;
 }
 
+export interface DaySolver {
+  handle: string;
+  isFirstSolver: boolean;
+}
+
+export function getOrderedSolvers(winners: string[]): DaySolver[] {
+  const seen = new Set<string>();
+  const solvers: DaySolver[] = [];
+  for (const rawWinner of winners) {
+    const handle = normalizeUsername(rawWinner);
+    if (!handle || seen.has(handle)) continue;
+    seen.add(handle);
+    solvers.push({
+      handle,
+      isFirstSolver: solvers.length === 0,
+    });
+  }
+  return solvers;
+}
+
 export function computeLeaderboard(data: AdventQuizData): LeaderboardSummary {
   const playerMap = new Map<string, RankedPlayer>();
   const playersMeta = data.players ?? {};
@@ -70,6 +91,7 @@ export function computeLeaderboard(data: AdventQuizData): LeaderboardSummary {
         displayName: meta.displayName,
         score: typeof meta.bonusPoints === "number" ? meta.bonusPoints : 0,
         correctDays: [],
+        firstSolveCount: 0,
       };
       playerMap.set(handle, existing);
     }
@@ -81,15 +103,14 @@ export function computeLeaderboard(data: AdventQuizData): LeaderboardSummary {
   }
 
   for (const day of data.days) {
-    const seenToday = new Set<string>();
-    for (const rawWinner of day.winners ?? []) {
-      const handle = normalizeUsername(rawWinner);
-      if (!handle || seenToday.has(handle)) continue;
-      seenToday.add(handle);
-      const player = ensurePlayer(handle);
+    for (const solver of getOrderedSolvers(day.winners ?? [])) {
+      const player = ensurePlayer(solver.handle);
       if (player) {
         player.score += 1;
         player.correctDays.push(day.day);
+        if (solver.isFirstSolver) {
+          player.firstSolveCount += 1;
+        }
       }
     }
   }
