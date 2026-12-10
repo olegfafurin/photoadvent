@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { buildAvatarResponseHeaders, isIfNoneMatchHit } from "@/lib/avatar-http";
 import {
   getOrFetchInstagramAvatar,
   isValidInstagramUsername,
@@ -8,31 +9,31 @@ import {
 export const runtime = "nodejs";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ username: string }> }
 ) {
   const { username: rawUsername } = await context.params;
   const username = normalizeUsername(rawUsername);
 
   if (!isValidInstagramUsername(username)) {
-    return NextResponse.json({ error: "Invalid Instagram username" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid Instagram username" },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const result = await getOrFetchInstagramAvatar(username);
+  const headers = buildAvatarResponseHeaders(result);
 
-  // Cache real avatars aggressively at Vercel's Edge CDN after the first fetch;
-  // keep fallback SVGs on a shorter cache so retries can pick up real photos later.
-  const cacheControl =
-    result.source === "fallback"
-      ? "no-store"
-      : "public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000";
+  if (
+    result.source !== "fallback" &&
+    isIfNoneMatchHit(request.headers.get("if-none-match"), headers.ETag)
+  ) {
+    return new NextResponse(null, { status: 304, headers });
+  }
 
   return new NextResponse(new Uint8Array(result.buffer), {
     status: 200,
-    headers: {
-      "Content-Type": result.contentType,
-      "Cache-Control": cacheControl,
-      "X-Avatar-Source": result.source,
-    },
+    headers,
   });
 }
