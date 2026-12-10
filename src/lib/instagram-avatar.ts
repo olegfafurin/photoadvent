@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { get as getBlob, put as putBlob } from "@vercel/blob";
 import {
   getInitials,
   isValidInstagramUsername,
@@ -8,12 +10,13 @@ import {
 
 export { isValidInstagramUsername, normalizeUsername };
 
-export type AvatarSource = "static" | "memory" | "disk" | "fetched" | "fallback";
+export type AvatarSource = "static" | "memory" | "disk" | "blob" | "fetched" | "fallback";
 
 export interface AvatarResult {
   buffer: Buffer;
   contentType: string;
   source: AvatarSource;
+  etag?: string;
 }
 
 interface MemoryCacheEntry {
@@ -22,7 +25,28 @@ interface MemoryCacheEntry {
   expiresAt: number;
 }
 
+interface CachedAvatarRecord {
+  buffer: Buffer;
+  contentType: string;
+  fresh: boolean;
+}
+
+export interface AvatarBlobObject {
+  buffer: Buffer;
+  contentType: string;
+  uploadedAtMs: number;
+}
+
+export interface AvatarBlobStore {
+  isConfigured(): boolean;
+  read(pathname: string): Promise<AvatarBlobObject | null>;
+  write(pathname: string, buffer: Buffer, contentType: string): Promise<void>;
+}
+
 const IMAGE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const STALE_MEMORY_GRACE_MS = 60 * 60 * 1000; // 1 hour before retrying live fetch for stale photos
+const BLOB_AVATAR_PREFIX = "avatars/";
+const BLOB_CACHE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const TMP_CACHE_DIR = "/tmp/photoadvent-avatars";
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // 5 MB
 const FETCH_TIMEOUT_MS = 6000;
@@ -135,6 +159,82 @@ export function buildFallbackAvatarSvg(username: string): string {
 </svg>`;
 }
 
+/**
+ * Computes a deterministic HTTP ETag from the image payload bytes and content type.
+ * Kept strictly separate from Vercel Blob's internal storage ETag so all avatar
+ * sources (static, memory, disk, blob, fetched) emit identical HTTP ETags.
+ */
+export function computeAvatarEtag(buffer: Buffer, contentType: string): string {
+  const hash = createHash("sha256")
+    .update(contentType)
+    .update(":")
+    .update(buffer)
+    .digest("hex")
+    .slice(0, 32);
+  return `"${hash}"`;
+}
+
+function isRasterImageContentType(contentType: string): boolean {
+  const normalized = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+  return normalized.startsWith("image/") && normalized !== "image/svg+xml";
+}
+
+function getBlobAvatarPathname(username: string): string {
+  return `${BLOB_AVATAR_PREFIX}${username}`;
+}
+
+const defaultBlobStore: AvatarBlobStore = {
+  isConfigured() {
+    return Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+  },
+  async read(pathname: string): Promise<AvatarBlobObject | null> {
+    try {
+      const result = await getBlob(pathname, {
+        access: "private",
+        useCache: true,
+      });
+      if (!result || result.statusCode !== 200) {
+        return null;
+      }
+      const contentType = result.blob.contentType?.split(";")[0]?.trim() || "";
+      if (!isRasterImageContentType(contentType)) {
+        return null;
+      }
+      const arrayBuffer = await new Response(result.stream).arrayBuffer();
+      if (arrayBuffer.byteLength === 0 || arrayBuffer.byteLength > MAX_AVATAR_BYTES) {
+        return null;
+      }
+      return {
+        buffer: Buffer.from(arrayBuffer),
+        contentType,
+        uploadedAtMs: result.blob.uploadedAt.getTime(),
+      };
+    } catch (error) {
+      console.warn("[Instagram Avatar] Blob read failed:", {
+        pathname,
+        error: String(error),
+      });
+      return null;
+    }
+  },
+  async write(pathname: string, buffer: Buffer, contentType: string): Promise<void> {
+    try {
+      await putBlob(pathname, buffer, {
+        access: "private",
+        contentType,
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        cacheControlMaxAge: BLOB_CACHE_MAX_AGE_SECONDS,
+      });
+    } catch (error) {
+      console.warn("[Instagram Avatar] Blob write failed:", {
+        pathname,
+        error: String(error),
+      });
+    }
+  },
+};
+
 async function readStaticAvatar(username: string): Promise<AvatarResult | null> {
   const avatarsDir = path.join(process.cwd(), "public", "avatars");
   for (const { ext, mime } of STATIC_EXTENSIONS) {
@@ -142,7 +242,12 @@ async function readStaticAvatar(username: string): Promise<AvatarResult | null> 
     try {
       const buffer = await fs.readFile(filePath);
       if (buffer.length > 0) {
-        return { buffer, contentType: mime, source: "static" };
+        return {
+          buffer,
+          contentType: mime,
+          source: "static",
+          etag: computeAvatarEtag(buffer, mime),
+        };
       }
     } catch {
       // File doesn't exist; try next extension
@@ -151,21 +256,43 @@ async function readStaticAvatar(username: string): Promise<AvatarResult | null> 
   return null;
 }
 
-async function readDiskCache(username: string): Promise<AvatarResult | null> {
+async function readDiskCache(username: string): Promise<CachedAvatarRecord | null> {
   const metaPath = path.join(TMP_CACHE_DIR, `${username}.json`);
   const binPath = path.join(TMP_CACHE_DIR, `${username}.bin`);
   try {
     const metaRaw = await fs.readFile(metaPath, "utf8");
     const meta = JSON.parse(metaRaw) as { contentType: string; expiresAt: number };
-    if (Date.now() > meta.expiresAt) {
+    if (!isRasterImageContentType(meta.contentType)) {
       return null;
     }
     const buffer = await fs.readFile(binPath);
     if (buffer.length === 0) return null;
-    return { buffer, contentType: meta.contentType, source: "disk" };
+    return {
+      buffer,
+      contentType: meta.contentType,
+      fresh: Date.now() <= meta.expiresAt,
+    };
   } catch {
     return null;
   }
+}
+
+async function readBlobCache(
+  username: string,
+  blobStore: AvatarBlobStore
+): Promise<CachedAvatarRecord | null> {
+  if (!blobStore.isConfigured()) {
+    return null;
+  }
+  const obj = await blobStore.read(getBlobAvatarPathname(username));
+  if (!obj || !isRasterImageContentType(obj.contentType) || obj.buffer.length === 0) {
+    return null;
+  }
+  return {
+    buffer: obj.buffer,
+    contentType: obj.contentType,
+    fresh: Date.now() - obj.uploadedAtMs <= IMAGE_CACHE_TTL_MS,
+  };
 }
 
 async function writeDiskCache(
@@ -379,31 +506,104 @@ export async function fetchLiveInstagramAvatar(
   }
 }
 
-async function loadAndCacheAvatar(username: string): Promise<AvatarResult> {
-  const staticHit = await readStaticAvatar(username);
+function buildRealAvatarResult(
+  buffer: Buffer,
+  contentType: string,
+  source: Exclude<AvatarSource, "fallback">
+): AvatarResult {
+  return {
+    buffer,
+    contentType,
+    source,
+    etag: computeAvatarEtag(buffer, contentType),
+  };
+}
+
+export interface AvatarCacheDeps {
+  blobStore?: AvatarBlobStore;
+  fetchLive?: (username: string) => Promise<{ buffer: Buffer; contentType: string } | null>;
+  readStatic?: (username: string) => Promise<AvatarResult | null>;
+  readDisk?: (username: string) => Promise<CachedAvatarRecord | null>;
+  writeDisk?: (
+    username: string,
+    buffer: Buffer,
+    contentType: string,
+    expiresAt: number
+  ) => Promise<void>;
+  memCache?: Map<string, MemoryCacheEntry>;
+}
+
+export async function resolveAvatarWithCache(
+  username: string,
+  deps: AvatarCacheDeps = {}
+): Promise<AvatarResult> {
+  const blobStore = deps.blobStore ?? defaultBlobStore;
+  const fetchLive = deps.fetchLive ?? fetchLiveInstagramAvatar;
+  const readStatic = deps.readStatic ?? readStaticAvatar;
+  const readDisk = deps.readDisk ?? readDiskCache;
+  const writeDisk = deps.writeDisk ?? writeDiskCache;
+  const memCache = deps.memCache ?? memoryCache;
+
+  const staticHit = await readStatic(username);
   if (staticHit) return staticHit;
 
-  const memHit = memoryCache.get(username);
+  const memHit = memCache.get(username);
   if (memHit && Date.now() < memHit.expiresAt) {
-    return { buffer: memHit.buffer, contentType: memHit.contentType, source: "memory" };
+    return buildRealAvatarResult(memHit.buffer, memHit.contentType, "memory");
   }
 
-  const diskHit = await readDiskCache(username);
-  if (diskHit) {
-    memoryCache.set(username, {
+  const diskHit = await readDisk(username);
+  if (diskHit?.fresh) {
+    memCache.set(username, {
       buffer: diskHit.buffer,
       contentType: diskHit.contentType,
       expiresAt: Date.now() + IMAGE_CACHE_TTL_MS,
     });
-    return diskHit;
+    return buildRealAvatarResult(diskHit.buffer, diskHit.contentType, "disk");
   }
 
-  const live = await fetchLiveInstagramAvatar(username);
-  if (live) {
+  const blobHit = await readBlobCache(username, blobStore);
+  if (blobHit?.fresh) {
     const expiresAt = Date.now() + IMAGE_CACHE_TTL_MS;
-    memoryCache.set(username, { ...live, expiresAt });
-    await writeDiskCache(username, live.buffer, live.contentType, expiresAt);
-    return { ...live, source: "fetched" };
+    memCache.set(username, {
+      buffer: blobHit.buffer,
+      contentType: blobHit.contentType,
+      expiresAt,
+    });
+    await writeDisk(username, blobHit.buffer, blobHit.contentType, expiresAt);
+    return buildRealAvatarResult(blobHit.buffer, blobHit.contentType, "blob");
+  }
+
+  // Keep any older real photo so transient Instagram rate-limits never overwrite it with a fallback SVG.
+  const staleReal: { buffer: Buffer; contentType: string; source: Exclude<AvatarSource, "fallback"> } | null =
+    diskHit
+      ? { buffer: diskHit.buffer, contentType: diskHit.contentType, source: "disk" }
+      : blobHit
+        ? { buffer: blobHit.buffer, contentType: blobHit.contentType, source: "blob" }
+        : memHit
+          ? { buffer: memHit.buffer, contentType: memHit.contentType, source: "memory" }
+          : null;
+
+  const live = await fetchLive(username);
+  if (live && isRasterImageContentType(live.contentType) && live.buffer.length > 0) {
+    const expiresAt = Date.now() + IMAGE_CACHE_TTL_MS;
+    memCache.set(username, { ...live, expiresAt });
+    await Promise.all([
+      writeDisk(username, live.buffer, live.contentType, expiresAt),
+      blobStore.isConfigured()
+        ? blobStore.write(getBlobAvatarPathname(username), live.buffer, live.contentType)
+        : Promise.resolve(),
+    ]);
+    return buildRealAvatarResult(live.buffer, live.contentType, "fetched");
+  }
+
+  if (staleReal) {
+    memCache.set(username, {
+      buffer: staleReal.buffer,
+      contentType: staleReal.contentType,
+      expiresAt: Date.now() + STALE_MEMORY_GRACE_MS,
+    });
+    return buildRealAvatarResult(staleReal.buffer, staleReal.contentType, staleReal.source);
   }
 
   const fallbackSvg = buildFallbackAvatarSvg(username);
@@ -412,6 +612,10 @@ async function loadAndCacheAvatar(username: string): Promise<AvatarResult> {
     contentType: "image/svg+xml",
     source: "fallback",
   };
+}
+
+async function loadAndCacheAvatar(username: string): Promise<AvatarResult> {
+  return resolveAvatarWithCache(username);
 }
 
 export async function getOrFetchInstagramAvatar(rawUsername: string): Promise<AvatarResult> {
